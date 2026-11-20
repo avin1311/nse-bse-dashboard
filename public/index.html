@@ -2327,7 +2327,7 @@ async function loadFlow(){
 }
 (function flowInit(){ let last=0; const vis=()=>{ const p=document.getElementById('vtab-derivatives'); return p&&p.style.display!=='none'&&!document.hidden; };
   const go=()=>{ last=Date.now(); loadFlow(); };
-  const start=()=>{ const s=document.getElementById('flowSym'), w=document.getElementById('flowWin'), b=document.getElementById('flowRefresh'); if(!s) return; s.onchange=w.onchange=go; b.onclick=go; clearInterval(flowTimer); flowTimer=setInterval(()=>{ if(vis()&&Date.now()-last>28000) go(); },2000); };
+  const start=()=>{ const s=document.getElementById('flowSym'), w=document.getElementById('flowWin'), b=document.getElementById('flowRefresh'); if(!s) return; s.onchange=w.onchange=go; b.onclick=go; clearInterval(flowTimer); flowTimer=setInterval(()=>{ if(vis()&&Date.now()-last>45000) go(); },2000); };
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
 })();
 
@@ -3106,7 +3106,7 @@ window.cbtBtn=function(c){
     ov.addEventListener('click',e=>{ if(e.target===ov||e.target.id==='tcClose'){ ov.remove(); ov=null; clearInterval(timer); } });
     ov.querySelector('#tcReset').onclick=async()=>{ if(!confirm('Clear finished (closed) calls? Open calls, including overnight swing trades, are kept until they exit.')) return; try{ await fetch('/api/calls/reset',{method:'POST'}); }catch(e){} data=null; load(true); };
     ov.querySelector('#tcScan').onclick=()=>{ load(true); setTimeout(()=>load(false),8000); setTimeout(()=>load(false),25000); };
-    draw(); load(false); timer=setInterval(()=>load(false),60000); window.addEventListener("dash:resume",()=>{ if(ov) load(false); });
+    draw(); load(false); timer=setInterval(()=>{ if(!document.hidden) load(false); },60000); window.addEventListener("dash:resume",()=>{ if(ov) load(false); });
   }
   document.getElementById('callsBtn')?.addEventListener('click',open);
 })();
@@ -3176,7 +3176,8 @@ window.cbtBtn=function(c){
     window.CM_DATA=data; try{ document.dispatchEvent(new CustomEvent('cm:data',{detail:data})); }catch(e){}
     if(view) draw();
   }
-  function schedule(){ clearInterval(timer); timer=setInterval(poll, (data&&data.market==='open')?15000:60000); }
+  function schedule(){ clearInterval(timer); timer=setInterval(poll, document.hidden?60000:(data&&data.market==='open')?15000:60000); }
+  document.addEventListener('visibilitychange',()=>{ schedule(); });
 
   let bt=null, btTimer=null;
   function btHtml(){
@@ -4813,7 +4814,7 @@ async function tickLive(){
 function startFallbackPoll(d) {
   if (livePollInterval) return;
   tickLive();
-  livePollInterval = setInterval(tickLive, 5000);
+  livePollInterval = setInterval(()=>{ if(!document.hidden) tickLive(); }, 5000);
 }
 
 
@@ -4830,7 +4831,7 @@ function renderGlobalBar(items){
 async function refreshGlobalLive(){
   try{ const r=await fetch('/api/global-quotes',{cache:'no-store'}); const j=await r.json(); if(j.items) renderGlobalBar(j.items); }catch(e){ /* keep last values */ }
 }
-refreshGlobalLive(); setInterval(refreshGlobalLive,60000);
+refreshGlobalLive(); setInterval(()=>{ if(!document.hidden) refreshGlobalLive(); },60000);
 async function refreshTickerLive(){
   try{
     const syms=TICKER_ALL.map(r=>r[0]); const got={};
@@ -4842,7 +4843,7 @@ async function refreshTickerLive(){
   }catch(e){ /* keep showing the last known values */ }
 }
 refreshTickerLive();
-setInterval(refreshTickerLive, 15000);
+setInterval(()=>{ if(!document.hidden) refreshTickerLive(); }, 15000);
 
 searchInput.addEventListener('focus',()=>{if(searchInput.value)searchResults.style.display='block';});
 document.addEventListener('click',(e)=>{if(!e.target.closest('.search-wrap'))searchResults.style.display='none';});
@@ -4886,7 +4887,7 @@ renderPositions();
     }catch(e){}
   }
   checkStatus();
-  setInterval(checkStatus,10000);
+  setInterval(()=>{ if(!document.hidden) checkStatus(); },30000);
   // After clicking Connect (login opens in a new tab), poll every 3s for 3 minutes
   const cb=document.getElementById('upstoxConnectBtn');
   if(cb) cb.addEventListener('click',()=>{ let n=0; const t=setInterval(()=>{ checkStatus(); if(++n>60) clearInterval(t); },3000); });
@@ -7351,7 +7352,7 @@ window.renderIndexFund=async function(d){
       else if(R&&!R.err) h+='<div class="metric-sub">No stock reached the agreement threshold in the last run.</div>';
       if(runs.length>1) h+='<details style="margin-top:4px;"><summary class="metric-sub" style="cursor:pointer">Earlier runs ('+(runs.length-1)+')</summary>'+runs.slice(1,15).map(r=>'<div class="metric-sub">'+t(r.at)+': '+(r.err?'<b class="down">failed '+esc(r.err)+'</b>':'checked '+(r.scanned!=null?r.scanned:'?')+', '+(r.found||[]).length+' signals, '+(r.added||[]).length+' added'+((r.found||[]).filter(f=>f.st==='holds').length?', '+(r.found||[]).filter(f=>f.st==='holds').length+' still holding':''))+'</div>').join('')+'</details>';
       box.innerHTML=h; }catch(e){ box.innerHTML='<div class="metric-sub">Run log unavailable: '+esc(e.message)+'</div>'; } }
-  setTimeout(agRunsShow,1000); setInterval(agRunsShow,120000);
+  setTimeout(agRunsShow,1000); setInterval(()=>{ if(!document.hidden) agRunsShow(); },120000);
   setTimeout(agSrvStatus,800);
   document.addEventListener('click',e=>{ const t=e.target.closest&&e.target.closest('#agTestBtn'); if(!t) return; e.preventDefault(); const box=document.getElementById('agTest'); if(box) box.innerHTML='<div class="metric-sub">Starting…</div>'; agTest(); });
   document.addEventListener('change',e=>{ if(e.target&&e.target.id==='agRule'){ LSs('agRuleSel',e.target.value); agSendRule('user'); } });

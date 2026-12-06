@@ -2327,7 +2327,7 @@ async function loadFlow(){
 }
 (function flowInit(){ let last=0; const vis=()=>{ const p=document.getElementById('vtab-derivatives'); return p&&p.style.display!=='none'&&!document.hidden; };
   const go=()=>{ last=Date.now(); loadFlow(); };
-  const start=()=>{ const s=document.getElementById('flowSym'), w=document.getElementById('flowWin'), b=document.getElementById('flowRefresh'); if(!s) return; s.onchange=w.onchange=go; b.onclick=go; clearInterval(flowTimer); flowTimer=setInterval(()=>{ if(vis()&&Date.now()-last>45000) go(); },2000); };
+  const start=()=>{ const s=document.getElementById('flowSym'), w=document.getElementById('flowWin'), b=document.getElementById('flowRefresh'); if(!s) return; s.onchange=w.onchange=go; b.onclick=go; clearInterval(flowTimer); flowTimer=setInterval(()=>{ if(vis()&&Date.now()-last>60000) go(); },2000); };
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
 })();
 
@@ -3176,7 +3176,7 @@ window.cbtBtn=function(c){
     window.CM_DATA=data; try{ document.dispatchEvent(new CustomEvent('cm:data',{detail:data})); }catch(e){}
     if(view) draw();
   }
-  function schedule(){ clearInterval(timer); timer=setInterval(poll, document.hidden?60000:(data&&data.market==='open')?15000:60000); }
+  function schedule(){ clearInterval(timer); timer=setInterval(poll, document.hidden?60000:(data&&data.market==='open')?30000:60000); }
   document.addEventListener('visibilitychange',()=>{ schedule(); });
 
   let bt=null, btTimer=null;
@@ -3299,7 +3299,7 @@ window.cbtBtn=function(c){
         <details class="cm-box" id="cmWeekBox"${window.__cmWeekOpen?" open":""}><summary style="cursor:pointer;"><b>Weekly report</b> <span class="metric-sub">live results vs the lab's backtest, per kind of call (sent on Telegram every Saturday)</span></summary><div id="cmWeek">${window.__cmWeekHtml||'<div class="metric-sub">Loading&hellip;</div>'}</div></details>
         <div class="cm-box"><h4>Alerts</h4>${evs.length?evs.slice(0,40).map(e=>`<div class="cm-ev ${e.level}"><b>${esc(e.kind==='NEW'?'NEW':e.kind==='SL'?'STOP LOSS':e.kind==='EXPIRED'?'EXPIRED':e.kind==='BE'?'STOPPED AT ENTRY':e.kind==='MANUAL'?'MANUAL EXIT':'TARGET '+e.kind.slice(1))}</b> ${esc(e.symbol)} ${e.side}<div class="cm-sub">${esc(e.text.replace(/<[^>]+>/g,''))} · ${dt(e.t)}</div></div>`).join(''):'<div class="metric-sub">No alerts yet. Target and stop-loss hits will show here, play a sound, and go to Telegram.</div>'}</div>
       </div></div>
-      <div class="tc-disc">${data.upstox?'':'<b style="color:var(--red)">Upstox is not connected, so live prices cannot update.</b> '}${data.persisted?'History is saved.':'<b>Storage (Upstash) is not set up, so calls and summaries are lost when the server restarts.</b>'} Prices refresh every ${data.market==='open'?'15':'60'} seconds while this page is open; the server also checks every 5 minutes through the scheduled check even when the page is closed, and sends Telegram alerts. Sound only plays while this page is open in a browser tab. Rule-based screen, not investment advice.</div>`;
+      <div class="tc-disc">${data.upstox?'':'<b style="color:var(--red)">Upstox is not connected, so live prices cannot update.</b> '}${data.persisted?'History is saved.':'<b>Storage (Upstash) is not set up, so calls and summaries are lost when the server restarts.</b>'} Prices refresh every ${data.market==='open'?'30':'60'} seconds while this page is open; the server also checks every 5 minutes through the scheduled check even when the page is closed, and sends Telegram alerts. Sound only plays while this page is open in a browser tab. Rule-based screen, not investment advice.</div>`;
     b.querySelectorAll('[data-cmcopy]').forEach(x=>x.onclick=()=>monCopy(x.dataset.cmcopy,x));
     b.querySelectorAll('[data-cmsrc]').forEach(x=>x.onclick=()=>{ srcF=x.dataset.cmsrc; LS.set('cmSrc',srcF); draw(); });
     b.querySelectorAll('[data-cmtype]').forEach(x=>x.onclick=()=>{ typF=x.dataset.cmtype; LS.set('cmType',typF); draw(); });

@@ -2882,6 +2882,7 @@ window.addEventListener('hashchange',()=>{ const m=/[#&]tab=(\w+)/.exec(location
         +row('Last Telegram message',ago(j.telegram.lastSent))
         +row('Alert check last ran',ago(j.alerts.lastRun)+' (this server session)',j.alerts.lastRun?'':'st-warn')
         +row('Saved data (Upstash)',j.storage,j.storage==='ok'?'st-ok':'st-warn')
+        +(j.bandwidth?row('Traffic this month (Render limit 5 GB)',j.bandwidth.usedMB+' MB of '+j.bandwidth.budgetMB+' MB budget ('+j.bandwidth.pct+'%)'+(j.bandwidth.saver?' · SAVER MODE ON':''),j.bandwidth.saver?'st-bad':j.bandwidth.pct>=70?'st-warn':'st-ok'):'')
         +row('Passcode protection',j.auth.passcodeEnabled?'ON':'OFF',j.auth.passcodeEnabled?'st-ok':'st-warn')
         +row('Alert-check secret',j.auth.alertSecretSet?'set':'NOT set',j.auth.alertSecretSet?'st-ok':'st-warn')
         +row('Server up for',Math.round(j.uptimeSec/60)+' min');
@@ -4789,6 +4790,7 @@ function startLiveFeed(d) {
   }
 }
 
+document.addEventListener('visibilitychange',()=>{ try{ if(document.hidden){ stopLiveFeed(); } else if(window.CURRENT && typeof startLiveFeed==='function'){ startLiveFeed(window.CURRENT); } }catch(e){} }); // a hidden tab keeps no live stream open (it counts against the Render traffic limit)
 function stopLiveFeed() {
   if (liveEventSource) { try { liveEventSource.close(); } catch (_) {} liveEventSource = null; }
   if (livePollInterval) { clearInterval(livePollInterval); livePollInterval = null; }

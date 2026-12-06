@@ -34,6 +34,24 @@ const app = express();
 app.get('/healthz', (req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send('ok'); });
 // gzip/deflate every text response (the page alone is ~325 KB uncompressed); never buffer the live SSE stream
 app.use(compression({ filter: (req, res) => (req.path.startsWith('/api/stream') ? false : compression.filter(req, res)) }));
+// ---- Bandwidth meter and monthly guard. Render Hobby gives 5 GB of outbound traffic a month and suspends the whole workspace when it runs out (it did, on 2026-11-20).
+// Every response is counted at the socket (compressed size, SSE streams included). Telegram warnings at 70% and 90% of BW_BUDGET_MB (default 3500, i.e. about 70% of 5 GB, because
+// Render also counts headers and TLS); at 100% a "saver mode" refuses the heavy optional endpoints until next month while calls tracking and alerts keep running.
+const BW_BUDGET = (Number(process.env.BW_BUDGET_MB) || 3500) * 1048576;
+const bwMonth = () => new Date(Date.now() + 19800000).toISOString().slice(0, 7), bwDay = () => new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+let BW = { month: bwMonth(), bytes: 0, days: {}, warned: {} }, bwDirty = false;
+const bwActive = new Map();
+function bwAdd(n) { if (!(n > 0)) return; if (BW.month !== bwMonth()) BW = { month: bwMonth(), bytes: 0, days: {}, warned: {} }; BW.bytes += n; const d = bwDay(); BW.days[d] = (BW.days[d] || 0) + n; bwDirty = true; }
+const bwSaver = () => BW.month === bwMonth() && BW.bytes >= BW_BUDGET;
+app.use((req, res, next) => { if (!req.socket) return next(); const rec = { s: req.socket, last: req.socket.bytesWritten }; bwActive.set(res, rec);
+  res.on('close', () => { bwAdd((rec.s.bytesWritten || 0) - rec.last); bwActive.delete(res); }); next(); });
+setInterval(() => { bwActive.forEach(rec => { const w = rec.s.bytesWritten || 0; bwAdd(w - rec.last); rec.last = w; }); // long-lived streams
+  const pct = BW.bytes / BW_BUDGET * 100;
+  [[70, 'is at 70%'], [90, 'is at 90%'], [100, 'has reached its limit: saver mode is on (live stream, option flow and studies are off until next month; call tracking and alerts continue)']].forEach(([lvl, txt]) => { if (pct >= lvl && !BW.warned[lvl]) { BW.warned[lvl] = true; bwDirty = true; sendTelegram('Dashboard bandwidth ' + txt + ': ' + Math.round(BW.bytes / 1048576) + ' MB of the ' + Math.round(BW_BUDGET / 1048576) + ' MB budget for ' + BW.month + '. Render suspends the service at 5 GB.').catch(() => {}); } });
+  if (bwDirty) { bwDirty = false; storeSet('store:bandwidth', BW).catch(() => {}); } }, 30000).unref();
+storeGet('store:bandwidth', null).then(v => { if (v && v.month === bwMonth()) BW = { month: v.month, bytes: Math.max(BW.bytes, 0) + (v.bytes || 0), days: v.days || {}, warned: v.warned || {} }; }).catch(() => {});
+const BW_ALLOW = new Set(['/status', '/calls/monitor', '/calls', '/check-alerts', '/quotes-live', '/auth/status', '/auth', '/logout']);
+app.use('/api', (req, res, next) => { if (!bwSaver() || BW_ALLOW.has(req.path) || req.method !== 'GET') return next(); res.status(503).json({ error: 'bandwidth saver is on until next month (the monthly traffic budget is used up); call tracking and alerts keep running', saver: true }); });
 // tiny response caches so many tabs / rapid clicks share one upstream call
 function microCache(ttl) {
   const store = new Map();
@@ -740,7 +758,8 @@ app.get('/api/status', async (req, res) => {
     upstox: { tokensConfigured: toks.length, liveCheck: upstoxLive, lastOk: HEALTH.upstox.lastOk || null, lastError: HEALTH.upstox.lastErr || null, lastErrorAt: HEALTH.upstox.lastErrAt || null },
     telegram: { configured: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID), lastSent: HEALTH.telegram.lastSent || null, lastError: HEALTH.telegram.lastErr || null },
     alerts: { lastRun: HEALTH.alerts.lastRun || null, lastTriggered: HEALTH.alerts.lastTriggered, lastMessageAt: HEALTH.alerts.lastSentAt || null },
-    storage
+    storage,
+    bandwidth: { month: BW.month, usedMB: Math.round(BW.bytes / 1048576), budgetMB: Math.round(BW_BUDGET / 1048576), pct: Math.round(BW.bytes / BW_BUDGET * 1000) / 10, saver: bwSaver(), days: BW.days }
   });
 });
 app.post('/api/telegram-test', makeLimiter(60000, 5), async (req, res) => {
@@ -2761,7 +2780,7 @@ app.get('/api/global-quotes', async (req, res) => {
   res.json(globalCache.data);
 });
 
-const BUILD = '2026-12-06-r73 (calls monitor polls every 30 s, flow card every 60 s; r72 bandwidth cut: index bars dropped from the calls response, timed refreshes pause in hidden tabs, slower status and flow polling; regime, confluence and exit study for the early setups; option flow card: buying and selling pressure at ATM and 3 strikes either side with the bid-to-offer multiple and a scored logbook; index options: unproven signals issue labelled paper calls again, a second try after a stop (60 minutes later), live paper probation instead of the 100-trade history bar, swing scan counters, index gap and squeeze study; early-signal study (squeeze, accumulation, relative strength, oversold pullback vs the lagging 55-day break) and the same setups tracked daily as shadow items at 15:05; options study compares premium stops 10/20/30%, index-level stop and index stop with a 50% premium floor; stricter proof bar: 100 trades, newer-half test, live probation, proven/unproven tag in summaries; filters no longer block calls: blocked ones are tracked as shadow items; stop-ladder study; Agreement run log with reasons; clear entry/exit on closed items; Intraday pattern card toggles 5m/15m with auto fallback; index chart Volume shows futures volume; chart patterns on 5 and 15-minute index candles; research studies: momentum, gap reversal, expiry days; stop after Target 1 locks half the risk; gap-through stops fill at the open; no unproven intraday on flat days; Fin Nifty, Midcap Nifty and Bankex on the ticker; expiry day on the Indian index ticker; IST date and time on the global bar; studies: stock targets by market type and entry filters; index options target study; stop after T1 at entry plus costs; alert sound once)';
+const BUILD = '2026-12-06-r73 (bandwidth meter with Telegram warnings and a monthly saver mode; calls monitor polls every 30 s, flow card every 60 s; r72 bandwidth cut: index bars dropped from the calls response, timed refreshes pause in hidden tabs, slower status and flow polling; regime, confluence and exit study for the early setups; option flow card: buying and selling pressure at ATM and 3 strikes either side with the bid-to-offer multiple and a scored logbook; index options: unproven signals issue labelled paper calls again, a second try after a stop (60 minutes later), live paper probation instead of the 100-trade history bar, swing scan counters, index gap and squeeze study; early-signal study (squeeze, accumulation, relative strength, oversold pullback vs the lagging 55-day break) and the same setups tracked daily as shadow items at 15:05; options study compares premium stops 10/20/30%, index-level stop and index stop with a 50% premium floor; stricter proof bar: 100 trades, newer-half test, live probation, proven/unproven tag in summaries; filters no longer block calls: blocked ones are tracked as shadow items; stop-ladder study; Agreement run log with reasons; clear entry/exit on closed items; Intraday pattern card toggles 5m/15m with auto fallback; index chart Volume shows futures volume; chart patterns on 5 and 15-minute index candles; research studies: momentum, gap reversal, expiry days; stop after Target 1 locks half the risk; gap-through stops fill at the open; no unproven intraday on flat days; Fin Nifty, Midcap Nifty and Bankex on the ticker; expiry day on the Indian index ticker; IST date and time on the global bar; studies: stock targets by market type and entry filters; index options target study; stop after T1 at entry plus costs; alert sound once)';
 // Walk-forward backtest of the swing engine on ~1 year of daily bars for the call universe.
 // Runs in the background (first run takes a minute or two); poll the same URL for the result.
 const yieldLoop = () => new Promise(r => setImmediate(r));

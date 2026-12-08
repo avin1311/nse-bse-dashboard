@@ -66,6 +66,7 @@ window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); window.__
   .tc-h{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;} .tc-sym{font-size:17px;font-weight:700;} .tc-tags span{font-size:11px;padding:2px 8px;border-radius:10px;margin-right:4px;background:var(--panel2);border:1px solid var(--border);color:var(--text2);} .tc-tags .buy{color:var(--green);} .tc-tags .sell{color:var(--red);}
   .tc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0;} .tc-grid div{background:var(--panel2);border-radius:6px;padding:6px 8px;font-size:11px;color:var(--text2);} .tc-grid b{display:block;font-size:14px;color:var(--text);}
   .tc-ms{display:flex;justify-content:space-between;font-size:11px;color:var(--text2);margin:6px 0;} .tc-ms span.hit{color:var(--green);font-weight:700;}
+  .dk-tbl{border-collapse:collapse;width:100%;} .dk-tbl th,.dk-tbl td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left;font-size:12px;vertical-align:top;} .dk-tbl th{color:var(--text2);font-weight:600;} #deskView section{overflow-x:auto;}
   .tc-an{font-size:12px;color:var(--text2);line-height:1.5;} .tc-disc{font-size:11px;color:var(--text2);margin-top:12px;border-top:1px dashed var(--border);padding-top:8px;}
   @media(max-width:560px){.tc-stats,.tc-grid{grid-template-columns:repeat(2,1fr);}}
   .cm{position:fixed;inset:0;left:196px;z-index:8900;background:var(--bg,#0b0f17);overflow:auto;padding:14px 16px 40px;}
@@ -417,6 +418,7 @@ window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); window.__
   <button class="rail-btn" id="scanNavBtn" data-view="scan" data-tip="Scanner" aria-label="Scanner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6M11 8v6"/></svg><span class="rail-lbl">Scanner</span></button>
   <button class="rail-btn" id="callsNavBtn" data-view="calls" data-tip="Calls" aria-label="Calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/></svg><span class="rail-lbl">Calls</span><span class="rail-badge" id="railCallsBadge" style="display:none"></span></button>
   <button class="rail-btn" id="portNavBtn" data-view="portfolio" data-tip="Portfolio &amp; tools" aria-label="Portfolio &amp; tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span class="rail-lbl">Portfolio &amp; tools</span></button>
+  <button class="rail-btn" id="deskNavBtn" data-view="desk" data-tip="Trade Desk" aria-label="Trade Desk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 14l3-3 3 2 4-5M8 21h8"/></svg><span class="rail-lbl">Trade Desk</span></button>
   <div class="rail-spacer"></div>
   <button class="rail-btn" id="statusNavBtn" data-view="status" data-tip="Status" aria-label="Status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12h4l3 8 4-16 3 8h6"/></svg><span class="rail-lbl">Status</span></button>
   <button class="rail-btn rail-collapse" id="collapseBtn" data-tip="Collapse" aria-label="Collapse sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg><span class="rail-lbl">Collapse</span></button>
@@ -553,6 +555,41 @@ window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); window.__
     <div id="seasStockBody"></div>
   </section>
 </details>
+</div>
+<div id="deskView" class="container" style="display:none;">
+  <div class="page-head"><h2>Trade Desk</h2><span class="metric-sub">Paper trading only &mdash; nothing is ever sent to a broker. Plan, replay, size, risk-check, say yes, then follow the trade.</span></div>
+  <section class="panel" id="dkRulesSec">
+    <div class="panel-head"><h3>1 &middot; Your rules</h3><span class="metric-sub" id="dkRulesNote"></span></div>
+    <div class="bt-controls" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));">
+      <div><label>Capital (&#8377;)</label><input id="dkCap" type="number" min="1000" step="1000"></div>
+      <div><label>Max loss per trade (&#8377;)</label><input id="dkMaxLoss" type="number" min="1" step="100"></div>
+      <div><label>Daily loss limit (&#8377;)</label><input id="dkDaily" type="number" min="0" step="100"></div>
+      <div><label>Leverage (&times;)</label><input id="dkLev" type="number" min="1" max="10" step="1"></div>
+      <div><label>Entry window opens</label><input id="dkFrom" type="text" placeholder="09:30"></div>
+      <div><label>Entry window closes</label><input id="dkTo" type="text" placeholder="14:45"></div>
+      <div><label>Flat by</label><input id="dkFlat" type="text" placeholder="15:10"></div>
+      <div><label>Min net reward:risk</label><input id="dkMinRR" type="number" min="0.5" step="0.1"></div>
+      <div><label>Max trades per day</label><input id="dkMaxT" type="number" min="1" step="1"></div>
+      <div><button class="btn" id="dkRulesSave" style="width:100%;padding:9px;">Save rules</button></div>
+    </div>
+    <div class="metric-sub" id="dkRulesMsg" style="margin-top:6px;"></div>
+  </section>
+  <section class="panel" id="dkPlanSec">
+    <div class="panel-head"><h3>2 &middot; Pick a stock and plan the trade</h3><span class="metric-sub">Stop and target in % of the entry price. Leave entry blank to use the live Upstox price.</span></div>
+    <div id="dkPicks" class="metric-sub" style="margin-bottom:8px;"></div>
+    <div class="bt-controls" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr));">
+      <div><label>Stock</label><input id="dkSym" type="text" placeholder="RELIANCE" list="dkSymList" autocomplete="off" style="text-transform:uppercase;"><datalist id="dkSymList"></datalist></div>
+      <div><label>Side</label><select id="dkSide"><option value="BUY">BUY (long)</option><option value="SELL">SELL (short)</option></select></div>
+      <div><label>Entry &#8377; (blank = live)</label><input id="dkEntry" type="number" step="0.05" min="0"></div>
+      <div><label>Stop %</label><input id="dkStop" type="number" step="0.1" min="0.1" value="1"></div>
+      <div><label>Target %</label><input id="dkTgt" type="number" step="0.1" min="0.1" value="2"></div>
+      <div><button class="btn" id="dkTm" style="width:100%;padding:9px;">Run Time Machine</button></div>
+      <div><button class="btn" id="dkPrev" style="width:100%;padding:9px;">Size and risk check</button></div>
+    </div>
+  </section>
+  <section class="panel" id="dkTmSec" style="display:none;"><div class="panel-head"><h3>3 &middot; Time Machine</h3><span class="metric-sub" id="dkTmSub"></span></div><div id="dkTmBody"></div></section>
+  <section class="panel" id="dkRiskSec" style="display:none;"><div class="panel-head"><h3>4 &middot; Size, risk check and your yes</h3><span class="metric-sub" id="dkRiskSub"></span></div><div id="dkRiskBody"></div></section>
+  <section class="panel" id="dkBlot"><div class="panel-head"><h3>5 &middot; Paper blotter</h3><span class="metric-sub" id="dkBlotSub"></span></div><div id="dkBlotBody"><div class="metric-sub">Loading&hellip;</div></div></section>
 </div>
 <div id="portView" class="container" style="display:none;">
   <div class="page-head"><h2>Portfolio &amp; tools</h2><span class="metric-sub">Risk settings, watchlist, paper positions, price alerts, backtest &mdash; not tied to the open stock</span></div>
@@ -2331,6 +2368,80 @@ async function loadFlow(){
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
 })();
 
+/* ---- Trade Desk (paper): plan, Time Machine, size, risk check, your yes, blotter. The server does every calculation; this page only shows it. */
+const DESK={ticket:null,last:null,tm:null,data:null,t:null};
+function dkRs(n){ if(n==null||isNaN(n)) return '—'; return (n<0?'−':'')+'₹'+Math.abs(n).toLocaleString('en-IN',{maximumFractionDigits:2}); }
+function dkEl(id){ return document.getElementById(id); }
+async function dkPost(path,body){ try{ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})}); const j=await r.json().catch(()=>({})); return {status:r.status,j}; }catch(e){ return {status:0,j:{error:'could not reach the server: '+e.message}}; } }
+function dkBanner(msg,good){ const b=dkEl('dkRiskBody'); if(!b) return; const d=document.createElement('div'); d.className='metric-sub'; d.style.cssText='margin:8px 0;padding:10px 12px;border-radius:8px;font-weight:600;border:1px solid '+(good?'var(--green)':'var(--red,#f0616d)')+';color:'+(good?'var(--green)':'var(--red,#f0616d)'); d.textContent=msg; b.prepend(d); }
+function deskInit(){
+  const dl=dkEl('dkSymList'); if(dl&&!dl.children.length&&typeof STOCKS!=='undefined') dl.innerHTML=STOCKS.map(s=>'<option value="'+esc0(s[0])+'">'+esc0(s[1]||'')+'</option>').join('');
+  if(!DESK.wired){ DESK.wired=true; dkEl('dkRulesSave').onclick=dkSaveRules; dkEl('dkTm').onclick=dkRunTm; dkEl('dkPrev').onclick=dkPreview;
+    clearInterval(DESK.t); DESK.t=setInterval(()=>{ if(window.APP_VIEW==='desk'&&!document.hidden) dkLoad(); },30000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&window.APP_VIEW==='desk') dkLoad(); }); }
+  dkPicks(); dkLoad();
+}
+function dkPicks(){
+  const box=dkEl('dkPicks'); if(!box) return; const act=((window.CM_DATA&&window.CM_DATA.active)||[]).filter(c=>(c.kind||'stock')==='stock'&&c.mode==='intraday'&&c.entry>0);
+  box.innerHTML=act.length?('From today\'s open intraday calls: '+act.slice(0,8).map((c,i)=>'<button class="btn" data-pick="'+i+'" style="padding:3px 8px;margin:2px;">'+esc0(c.symbol)+' '+esc0(c.side)+'</button>').join('')):'No open intraday stock calls right now: type a stock below.';
+  box.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{ const c=act[+b.dataset.pick]; dkEl('dkSym').value=c.symbol; dkEl('dkSide').value=c.side; dkEl('dkEntry').value=''; const sp=Math.abs(c.entry-c.sl)/c.entry*100, t1=(c.targets&&c.targets[0])?Math.abs(c.targets[0]-c.entry)/c.entry*100:sp*2; dkEl('dkStop').value=Math.round(sp*100)/100; dkEl('dkTgt').value=Math.round(t1*100)/100; });
+}
+async function dkLoad(){
+  let d; try{ d=await fetch('/api/desk',{cache:'no-store'}).then(r=>r.json()); }catch(e){ dkEl('dkBlotBody').innerHTML='<div class="metric-sub">Trade Desk unavailable right now.</div>'; return; }
+  if(d.error){ dkEl('dkBlotBody').innerHTML='<div class="metric-sub">'+esc0(d.error)+'</div>'; return; }
+  DESK.data=d; const R=d.rules; const set=(id,v)=>{ const e=dkEl(id); if(e&&document.activeElement!==e) e.value=v; };
+  set('dkCap',R.capital); set('dkMaxLoss',R.maxLoss); set('dkDaily',R.dailyLoss); set('dkLev',R.leverage); set('dkFrom',R.entryFrom); set('dkTo',R.entryTo); set('dkFlat',R.flatBy); set('dkMinRR',R.minRR); set('dkMaxT',R.maxTradesPerDay);
+  dkEl('dkRulesNote').innerHTML=R.saved?'<span class="st-ok">saved</span>':'<span class="st-warn">not saved yet: check the numbers and press Save rules before you plan a trade</span>';
+  dkBlotter(d);
+}
+async function dkSaveRules(){
+  const g=id=>dkEl(id).value, body={capital:g('dkCap'),maxLoss:g('dkMaxLoss'),dailyLoss:g('dkDaily'),leverage:g('dkLev'),entryFrom:g('dkFrom'),entryTo:g('dkTo'),flatBy:g('dkFlat'),minRR:g('dkMinRR'),maxTradesPerDay:g('dkMaxT')};
+  const m=dkEl('dkRulesMsg'); m.textContent='Saving…'; m.className='metric-sub'; const r=await dkPost('/api/desk/rules',body);
+  if(r.j.ok){ m.className='metric-sub st-ok'; m.textContent='✓ Rules saved ('+new Date().toLocaleTimeString('en-IN')+')'; dkLoad(); } else { m.className='metric-sub st-bad'; m.textContent='Not saved: '+(r.j.error||'error'); }
+}
+function dkInputs(){ return {symbol:dkEl('dkSym').value.trim().toUpperCase(),side:dkEl('dkSide').value,entry:dkEl('dkEntry').value,stopPct:dkEl('dkStop').value,targetPct:dkEl('dkTgt').value}; }
+async function dkRunTm(){
+  const i=dkInputs(); if(!i.symbol){ dkEl('dkSym').focus(); return; }
+  const sec=dkEl('dkTmSec'), body=dkEl('dkTmBody'), btn=dkEl('dkTm'); sec.style.display='block'; body.innerHTML='<div class="metric-sub">Replaying '+esc0(i.symbol)+' on its last 60 sessions of 5-minute candles… (10 to 40 seconds)</div>'; btn.disabled=true;
+  const r=await dkPost('/api/desk/timemachine',{symbol:i.symbol,side:i.side,stopPct:i.stopPct,targetPct:i.targetPct}); btn.disabled=false; const j=r.j;
+  if(!j.ok){ body.innerHTML='<div class="metric-sub st-bad">'+esc0(j.error||'Time Machine failed')+'</div>'; return; }
+  DESK.tm={sim:j.sim,history:j.history,period:j.period}; const s=j.sim,h=j.history;
+  dkEl('dkTmSub').textContent=j.sessionsAvailable+' sessions of 5-minute candles, '+j.period.from+' to '+j.period.to+(j.cached?' (cached today)':'');
+  const cell=(a,b)=>'<td>'+a+'</td><td>'+b+'</td>';
+  body.innerHTML='<table class="dk-tbl"><tr><th></th><th>Target first</th><th>Stop first</th><th>Neither by flat-by</th><th>Average result</th></tr>'
+   +'<tr><td><b>Simulated</b> ('+s.n.toLocaleString('en-IN')+' days rebuilt from real candle shapes)</td><td>'+s.target+'%</td><td>'+s.stop+'%</td><td>'+s.neither+'%</td><td>'+s.avgR+' R ('+s.avgPct+'% per trade)</td></tr>'
+   +'<tr><td><b>Real sessions</b> ('+h.sessions+' sessions, '+esc0(h.from)+' to '+esc0(h.to)+')</td><td>'+h.target+' of '+h.sessions+'</td><td>'+h.stop+' of '+h.sessions+'</td><td>'+h.neither+' of '+h.sessions+'</td><td>'+h.avgR+' R ('+h.avgPct+'% per trade)</td></tr></table>'
+   +'<div class="metric-sub" style="margin-top:8px;"><b>Verdict:</b> '+esc0(j.verdict)+'</div>'
+   +'<div class="metric-sub">Results are after the assumed round-trip cost of the trade. To break even before costs the target must come first '+j.breakEvenTargetOdds+'% of the time. Entry is the open of the '+(String(Math.floor(j.entrySlot/60)).padStart(2,'0')+':'+String(j.entrySlot%60).padStart(2,'0'))+' candle on each real day; the stop is assumed first when both fall in one candle. A replay of the past, not a prediction.</div>';
+}
+async function dkPreview(){
+  const i=dkInputs(); if(!i.symbol){ dkEl('dkSym').focus(); return; }
+  const sec=dkEl('dkRiskSec'), body=dkEl('dkRiskBody'); sec.style.display='block'; body.innerHTML='<div class="metric-sub">Checking the live price, size and risk…</div>'; DESK.ticket=null;
+  const r=await dkPost('/api/desk/preview',{symbol:i.symbol,side:i.side,entry:i.entry,stopPct:i.stopPct,targetPct:i.targetPct,tm:DESK.tm}); const j=r.j;
+  if(!j.ok){ body.innerHTML='<div class="metric-sub st-bad">'+esc0(j.error||'Could not check the trade')+'</div>'; return; }
+  DESK.ticket=j.ticket.id; DESK.last=j; const p=j.plan,z=j.size,k=j.risk;
+  dkEl('dkRiskSub').textContent=esc0(j.symbol)+' live price '+dkRs(j.price);
+  const row=(a,b)=>'<tr><td>'+a+'</td><td style="text-align:right;">'+b+'</td></tr>';
+  let h='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;"><table class="dk-tbl"><tr><th colspan="2">Plan</th></tr>'
+   +row(esc0(p.side)+' at',dkRs(p.entry))+row('Stop',dkRs(p.stop)+' ('+p.stopPct+'%)')+row('Target',dkRs(p.target)+' ('+p.targetPct+'%)')+row('Reward : risk (before charges)',p.rr+' : 1')+row('Flat by',esc0(j.flatBy)+' IST')+'</table>';
+  if(z.ok) h+='<table class="dk-tbl"><tr><th colspan="2">Size (decided by: '+esc0(z.limit)+')</th></tr>'+row('Shares',z.qty)+row('Order value',dkRs(z.value))+row('Loss at the stop (after charges)',dkRs(-z.lossAtStop))+row('Gain at the target (after charges)',dkRs(z.gainAtTarget))+row('Breakeven price',dkRs(z.breakeven))+row('Net reward : risk',z.netRR+' : 1')+row('Charges at target / at stop',dkRs(z.chargesAtTarget)+' / '+dkRs(z.chargesAtStop))+'</table>';
+  else h+='<div class="metric-sub st-bad">'+esc0(z.error||'Cannot size this trade')+'</div>';
+  h+='</div><div style="margin-top:10px;font-size:13px;"><b class="'+(k.verdict==='PASS'?'st-ok':'st-bad')+'">Risk check: '+k.verdict+'</b>'+(k.reasons.length?'<ul style="margin:6px 0 0 18px;">'+k.reasons.map(x=>'<li>'+esc0(x)+'</li>').join('')+'</ul>':'')+(k.notes.length?'<div class="metric-sub">'+k.notes.map(esc0).join(' · ')+'</div>':'')+'</div>';
+  h+='<div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;"><button class="btn" id="dkYes" style="padding:9px 14px;font-weight:700;"'+(k.verdict==='PASS'&&z.ok?'':' disabled')+'>Yes, paper-trade this</button><button class="btn" id="dkNo" style="padding:9px 14px;">Not now</button><span class="metric-sub">Your yes works once and for 10 minutes; the risk check runs again on a fresh price when you press it. Paper only: no broker, no real money.</span></div>';
+  body.innerHTML=h; const y=dkEl('dkYes'), n=dkEl('dkNo');
+  if(y) y.onclick=async()=>{ y.disabled=true; y.textContent='Booking…'; const a=await dkPost('/api/desk/approve',{ticket:DESK.ticket,words:'yes'});
+    if(a.j.ok){ DESK.ticket=null; body.innerHTML=''; dkBanner('✓ '+a.j.confirmation,true); dkLoad(); } else { y.textContent='Yes, paper-trade this'; dkBanner('Not booked: '+(a.j.error||'error')+(a.j.risk&&a.j.risk.reasons?' — '+a.j.risk.reasons.join('; '):''),false); } };
+  if(n) n.onclick=()=>{ DESK.ticket=null; body.innerHTML='<div class="metric-sub">Ticket cancelled. Nothing was booked.</div>'; };
+}
+function dkBlotter(d){
+  const t=d.today; dkEl('dkBlotSub').textContent='Today '+d.day+': '+t.trades+' trade'+(t.trades===1?'':'s')+' · closed '+dkRs(t.net)+' after charges · at risk in open trades '+dkRs(t.openRisk)+(d.rules.dailyLoss?' · daily limit '+dkRs(d.rules.dailyLoss):'');
+  const tr=(x,open)=>'<tr><td>'+esc0(x.day)+'</td><td><b>'+esc0(x.symbol)+'</b></td><td>'+esc0(x.side)+'</td><td>'+x.qty+'</td><td>'+x.entry+'</td><td>'+x.stop+'</td><td>'+x.target+'</td>'+(open?'<td>'+dkRs(-x.riskRs)+' / '+dkRs(x.gainRs)+'</td><td><button class="btn" data-close="'+esc0(x.id)+'" style="padding:3px 8px;">Close now</button></td>':'<td>'+x.exit+' <span class="metric-sub">('+esc0(x.reason)+')</span></td><td class="'+(x.netRs>=0?'st-ok':'st-bad')+'">'+dkRs(x.netRs)+' <span class="metric-sub">('+x.netPct+'%)</span></td>')+'</tr>';
+  let h='';
+  h+=d.open.length?'<div class="metric-sub"><b>Open paper trades</b> (followed every minute while the market is open; closed at the stop, the target or your flat-by time)</div><table class="dk-tbl"><tr><th>Day</th><th>Stock</th><th>Side</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>Risk / gain at target</th><th></th></tr>'+d.open.map(x=>tr(x,true)).join('')+'</table>':'<div class="metric-sub">No open paper trades.</div>';
+  h+=d.closed.length?'<div class="metric-sub" style="margin-top:12px;"><b>Closed paper trades</b> (last '+d.closed.length+', results after charges)</div><table class="dk-tbl"><tr><th>Day</th><th>Stock</th><th>Side</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>Exit</th><th>Net result</th></tr>'+d.closed.map(x=>tr(x,false)).join('')+'</table>':'';
+  h+='<div class="metric-sub" style="margin-top:10px;">Charges assumed: brokerage the lower of ₹'+d.rates.brokerageFlat+' or '+d.rates.brokeragePct+'% per order, STT '+d.rates.sttSellPct+'% on the sell side, exchange '+d.rates.exchangePct+'%, SEBI fee, stamp duty '+d.rates.stampBuyPct+'% on the buy side and '+d.rates.gstPct+'% GST. Check them against your broker contract note.</div>';
+  const b=dkEl('dkBlotBody'); b.innerHTML=h;
+  b.querySelectorAll('[data-close]').forEach(x=>x.onclick=async()=>{ x.disabled=true; const r=await dkPost('/api/desk/close',{id:x.dataset.close}); if(r.j.ok){ dkLoad(); } else { x.disabled=false; x.textContent=(r.j.error||'error').slice(0,40); } });
+}
 function renderPeers(d){
   if(isIndexSym(d.symbol) && window.idxMembers && idxMembers(d.symbol)) return; // index: filled by renderIndexFund
   { const h=document.getElementById('peersHead'), t=document.getElementById('peersTitle'); if(t) t.textContent='Sector peer comparison'; if(h) h.innerHTML='<tr><th>Stock</th><th>Price</th><th>Change</th><th>P/E</th><th>P/B</th><th>ROE</th><th>ROCE</th></tr>'; }
@@ -2685,7 +2796,7 @@ searchResults.addEventListener('click',(e)=>{
 });
 
 /* Sidebar navigation: market-wide pages (Home, Scanner, Portfolio) plus Calls and Status, which open their own screens */
-const APP_VIEWS={home:'homeView',scan:'scanView',portfolio:'portView',stock:'stockView'};
+const APP_VIEWS={home:'homeView',scan:'scanView',portfolio:'portView',desk:'deskView',stock:'stockView'};
 /* Browser Back / Forward: every screen change (Home, Scanner, Portfolio, a stock and its tab, the Calls Monitor) is a history
    entry, so Back returns to the previous screen inside the dashboard instead of leaving the site. */
 window.NAV={restoring:false,t:null};
@@ -2715,6 +2826,7 @@ function showView(v){
   scheduleNav();
   if(v==='scan') renderScanView();
   if(v==='portfolio') renderPortView();
+  if(v==='desk') deskInit();
   window.scrollTo(0,0);
 }
 // open a stock on its Chart tab (from the Scanner, Home or an index's stock list)

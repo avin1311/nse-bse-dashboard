@@ -50,7 +50,7 @@ setInterval(() => { bwActive.forEach(rec => { const w = rec.s.bytesWritten || 0;
   [[70, 'is at 70%'], [90, 'is at 90%'], [100, 'has reached its limit: saver mode is on (live stream, option flow and studies are off until next month; call tracking and alerts continue)']].forEach(([lvl, txt]) => { if (pct >= lvl && !BW.warned[lvl]) { BW.warned[lvl] = true; bwDirty = true; sendTelegram('Dashboard bandwidth ' + txt + ': ' + Math.round(BW.bytes / 1048576) + ' MB of the ' + Math.round(BW_BUDGET / 1048576) + ' MB budget for ' + BW.month + '. Render suspends the service at 5 GB.').catch(() => {}); } });
   if (bwDirty) { bwDirty = false; storeSet('store:bandwidth', BW).catch(() => {}); } }, 30000).unref();
 storeGet('store:bandwidth', null).then(v => { if (v && v.month === bwMonth()) BW = { month: v.month, bytes: Math.max(BW.bytes, 0) + (v.bytes || 0), days: v.days || {}, warned: v.warned || {} }; }).catch(() => {});
-const BW_ALLOW = new Set(['/status', '/calls/monitor', '/calls', '/check-alerts', '/quotes-live', '/auth/status', '/auth', '/logout']);
+const BW_ALLOW = new Set(['/desk', '/status', '/calls/monitor', '/calls', '/check-alerts', '/quotes-live', '/auth/status', '/auth', '/logout']);
 app.use('/api', (req, res, next) => { if (!bwSaver() || BW_ALLOW.has(req.path) || req.method !== 'GET') return next(); res.status(503).json({ error: 'bandwidth saver is on until next month (the monthly traffic budget is used up); call tracking and alerts keep running', saver: true }); });
 // tiny response caches so many tabs / rapid clicks share one upstream call
 function microCache(ttl) {
@@ -2780,7 +2780,7 @@ app.get('/api/global-quotes', async (req, res) => {
   res.json(globalCache.data);
 });
 
-const BUILD = '2026-12-06-r73 (option premium stop widened to 25% by default; bandwidth meter with Telegram warnings and a monthly saver mode; calls monitor polls every 30 s, flow card every 60 s; r72 bandwidth cut: index bars dropped from the calls response, timed refreshes pause in hidden tabs, slower status and flow polling; regime, confluence and exit study for the early setups; option flow card: buying and selling pressure at ATM and 3 strikes either side with the bid-to-offer multiple and a scored logbook; index options: unproven signals issue labelled paper calls again, a second try after a stop (60 minutes later), live paper probation instead of the 100-trade history bar, swing scan counters, index gap and squeeze study; early-signal study (squeeze, accumulation, relative strength, oversold pullback vs the lagging 55-day break) and the same setups tracked daily as shadow items at 15:05; options study compares premium stops 10/20/30%, index-level stop and index stop with a 50% premium floor; stricter proof bar: 100 trades, newer-half test, live probation, proven/unproven tag in summaries; filters no longer block calls: blocked ones are tracked as shadow items; stop-ladder study; Agreement run log with reasons; clear entry/exit on closed items; Intraday pattern card toggles 5m/15m with auto fallback; index chart Volume shows futures volume; chart patterns on 5 and 15-minute index candles; research studies: momentum, gap reversal, expiry days; stop after Target 1 locks half the risk; gap-through stops fill at the open; no unproven intraday on flat days; Fin Nifty, Midcap Nifty and Bankex on the ticker; expiry day on the Indian index ticker; IST date and time on the global bar; studies: stock targets by market type and entry filters; index options target study; stop after T1 at entry plus costs; alert sound once)';
+const BUILD = '2026-12-08-r74 (Trade Desk tab, paper only: plan, Time Machine replay on 60 sessions of 5-minute candles, rupee sizing with Upstox charges, risk check, explicit yes, paper blotter that follows stop, target and flat-by; option premium stop widened to 25% by default; bandwidth meter with Telegram warnings and a monthly saver mode; calls monitor polls every 30 s, flow card every 60 s; r72 bandwidth cut: index bars dropped from the calls response, timed refreshes pause in hidden tabs, slower status and flow polling; regime, confluence and exit study for the early setups; option flow card: buying and selling pressure at ATM and 3 strikes either side with the bid-to-offer multiple and a scored logbook; index options: unproven signals issue labelled paper calls again, a second try after a stop (60 minutes later), live paper probation instead of the 100-trade history bar, swing scan counters, index gap and squeeze study; early-signal study (squeeze, accumulation, relative strength, oversold pullback vs the lagging 55-day break) and the same setups tracked daily as shadow items at 15:05; options study compares premium stops 10/20/30%, index-level stop and index stop with a 50% premium floor; stricter proof bar: 100 trades, newer-half test, live probation, proven/unproven tag in summaries; filters no longer block calls: blocked ones are tracked as shadow items; stop-ladder study; Agreement run log with reasons; clear entry/exit on closed items; Intraday pattern card toggles 5m/15m with auto fallback; index chart Volume shows futures volume; chart patterns on 5 and 15-minute index candles; research studies: momentum, gap reversal, expiry days; stop after Target 1 locks half the risk; gap-through stops fill at the open; no unproven intraday on flat days; Fin Nifty, Midcap Nifty and Bankex on the ticker; expiry day on the Indian index ticker; IST date and time on the global bar; studies: stock targets by market type and entry filters; index options target study; stop after T1 at entry plus costs; alert sound once)';
 // Walk-forward backtest of the swing engine on ~1 year of daily bars for the call universe.
 // Runs in the background (first run takes a minute or two); poll the same URL for the result.
 const yieldLoop = () => new Promise(r => setImmediate(r));
@@ -3628,6 +3628,90 @@ app.post('/api/research-study', async (req, res) => {
     rsStudy.result = out; rsStudy.at = out.at; rsStudy.progress = 'done'; await storeSet('store:research-study', out).catch(() => {});
   })().catch(e => { rsStudy.err = e.message; }).finally(() => { rsStudy.running = false; });
 });
+
+// ---- Trade Desk (paper only): plan -> Time Machine -> size -> risk check -> your yes -> paper blotter. The maths lives in tradedesk.js (tested in scripts/desk-test.js).
+// No order ever leaves this server. A ticket is made by /preview, is good for 10 minutes, works once, and /approve re-checks the risk against a fresh price before booking.
+const Desk = require('./tradedesk');
+const DESK_DEFAULT_RULES = { capital: 200000, maxLoss: 1000, dailyLoss: 3000, leverage: 1, cashBufferPct: 10, positionCapPct: 100, maxOrderValue: 0, minRR: 1.2, maxTradesPerDay: 5, entryFrom: '09:30', entryTo: '14:45', flatBy: '15:10', maxDriftPct: 0.5 };
+let deskMem = null; const deskTickets = new Map(), deskBarsCache = new Map(), deskTmCache = new Map(); let deskTmBusy = false, deskEvalBusy = false;
+async function deskLoad() { if (!deskMem) { let v = null; try { v = await storeGet('store:desk', null); } catch (e) {} deskMem = v && v.trades ? v : { rules: { ...DESK_DEFAULT_RULES, saved: false }, trades: [], approvals: [] }; deskMem.rules = { ...DESK_DEFAULT_RULES, ...deskMem.rules }; } return deskMem; }
+async function deskSave() { try { await storeSet('store:desk', deskMem); } catch (e) {} }
+const deskDayStart = day => Math.floor(Date.parse(day + 'T00:00:00Z') / 1000) - 19800;
+const deskNow = () => (process.env.CALLS_TEST_HOOKS && process.env.DESK_TEST_MINS) ? { ...istParts(), dow: 3, holiday: false, mins: +process.env.DESK_TEST_MINS } : istParts(); // test hook only
+async function deskPrice(sym) { if (process.env.CALLS_TEST_HOOKS && process.env.DESK_TEST_PRICE) return +process.env.DESK_TEST_PRICE; const q = await getUpstoxLTPC(await dataKeyFor(appSym(sym))); return q && q.price > 0 ? q.price : 0; }
+// the last ~60 sessions of 5-minute candles from Upstox (three 28-day requests), cached for the day
+async function deskBars5m(sym) {
+  const day = istDate(0), c = deskBarsCache.get(sym); if (c && c.day === day) return c.bars;
+  const key = await dataKeyFor(appSym(sym)); let rows = [];
+  for (let k = 0; k < 3; k++) { try { const h = await upstoxFetchJson(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(key)}/minutes/5/${istDate(k * 28)}/${istDate((k + 1) * 28 + 1)}`); rows = rows.concat(parseCandles(h && h.candles, 'minutes')); } catch (e) { if (k === 0) throw e; } }
+  try { const i = await upstoxFetchJson(`https://api.upstox.com/v3/historical-candle/intraday/${encodeURIComponent(key)}/minutes/5`); rows = rows.concat(parseCandles(i && i.candles, 'minutes')); } catch (e) {}
+  const seen = new Set(), bars = []; rows.sort((a, b) => a.t - b.t).forEach(r => { if (!seen.has(r.t)) { seen.add(r.t); bars.push(r); } });
+  if (deskBarsCache.size >= 30) deskBarsCache.delete(deskBarsCache.keys().next().value); deskBarsCache.set(sym, { day, bars }); return bars;
+}
+const deskSym = s => String(s || '').toUpperCase().replace(/[^A-Z0-9&_-]/g, '').slice(0, 20);
+function deskView(D) {
+  const day = istParts().day, today = D.trades.filter(t => t.day === day), open = D.trades.filter(t => t.status === 'OPEN'), closedToday = today.filter(t => t.status === 'CLOSED');
+  return { rules: D.rules, now: istParts(), day, open, closed: D.trades.filter(t => t.status === 'CLOSED').slice(-40).reverse(), today: { trades: today.length, closed: closedToday.length, net: Math.round(closedToday.reduce((s, t) => s + (t.netRs || 0), 0) * 100) / 100, openRisk: Math.round(open.reduce((s, t) => s + (t.riskRs || 0), 0) * 100) / 100 }, rates: Desk.RATE };
+}
+async function deskEval() { // close open paper trades whose stop, target or flat-by time has passed (stop first when both are in one candle)
+  if (deskEvalBusy) return; deskEvalBusy = true;
+  try { const D = await deskLoad(), open = D.trades.filter(t => t.status === 'OPEN'); if (!open.length) return; const nowSec = Math.floor(Date.now() / 1000); let changed = false;
+    for (const t of open) { try {
+      const bars = await getUpstoxCandles(appSym(t.symbol), '5m'), flatSec = deskDayStart(t.day) + Desk.hm(D.rules.flatBy || '15:10') * 60, r = Desk.evalTrade(t, bars, nowSec, flatSec);
+      if (r.closed) { const i = D.trades.indexOf(t); D.trades[i] = Desk.closeTrade(t, r.exit, r.exitT, r.reason); changed = true; const c = D.trades[i];
+        sendTelegram('Trade Desk (paper): ' + c.symbol + ' ' + c.side + ' closed at ' + c.reason + ', Rs ' + c.exit + '. Net Rs ' + c.netRs + ' after charges (' + c.qty + ' shares).').catch(() => {}); }
+    } catch (e) { /* no candles right now: try again next minute */ } }
+    if (changed) await deskSave();
+  } finally { deskEvalBusy = false; } }
+setInterval(() => { const p = istParts(); if (p.mins >= 555 && p.mins <= 945) deskEval().catch(() => {}); }, 60000).unref();
+app.get('/api/desk', async (req, res) => { try { const D = await deskLoad(); const p = istParts(); if (p.mins >= 555 && p.mins <= 945) await deskEval(); res.json(deskView(D)); } catch (e) { res.status(500).json({ error: e.message }); } });
+app.post('/api/desk/rules', async (req, res) => { try { const D = await deskLoad(), b = req.body || {}, R = { ...D.rules }, bad = [];
+  const n = (k, lo, hi) => { if (b[k] === undefined || b[k] === '') return; const v = Number(b[k]); if (!Number.isFinite(v) || v < lo || v > hi) bad.push(k + ' must be between ' + lo + ' and ' + hi); else R[k] = v; };
+  n('capital', 1000, 1e9); n('maxLoss', 1, 1e8); n('dailyLoss', 0, 1e8); n('leverage', 1, 10); n('cashBufferPct', 0, 90); n('positionCapPct', 1, 100); n('maxOrderValue', 0, 1e9); n('minRR', 0.5, 20); n('maxTradesPerDay', 1, 50); n('maxDriftPct', 0.05, 5);
+  ['entryFrom', 'entryTo', 'flatBy'].forEach(k => { if (b[k] !== undefined && b[k] !== '') { if (/^\d{1,2}:\d{2}$/.test(String(b[k]))) R[k] = String(b[k]); else bad.push(k + ' must look like 09:30'); } });
+  if (Desk.hm(R.entryFrom) >= Desk.hm(R.entryTo)) bad.push('the entry window must open before it closes'); if (Desk.hm(R.flatBy) <= Desk.hm(R.entryTo)) bad.push('flat-by must come after the entry window closes'); if (Desk.hm(R.flatBy) > 15 * 60 + 15) bad.push('flat-by must be before the broker square-off, 15:15 at the latest');
+  if (R.maxLoss > R.capital * 0.1) bad.push('max loss per trade is more than 10% of your capital: lower it');
+  if (bad.length) return res.status(400).json({ error: bad.join('; ') });
+  D.rules = { ...R, saved: true }; await deskSave(); res.json({ ok: true, rules: D.rules }); } catch (e) { res.status(500).json({ error: e.message }); } });
+app.post('/api/desk/preview', async (req, res) => { try {
+  const D = await deskLoad(), b = req.body || {}, symbol = deskSym(b.symbol); if (!symbol) return res.status(400).json({ error: 'pick a stock' });
+  if (!D.rules.saved) return res.status(400).json({ error: 'save your rules first (capital, max loss per trade, daily loss limit)' });
+  let price = 0; try { price = await deskPrice(symbol); } catch (e) { return res.status(502).json({ error: 'no live price from Upstox for ' + symbol + ': ' + e.message }); }
+  if (!(price > 0)) return res.status(502).json({ error: 'no live price from Upstox for ' + symbol });
+  const entry = Number(b.entry) > 0 ? Number(b.entry) : price, p = Desk.plan({ side: b.side, entry, stop: b.stop, stopPct: b.stopPct, target: b.target, targetPct: b.targetPct, targetR: b.targetR });
+  if (!p.ok) return res.json({ ok: false, error: p.error, price });
+  const z = Desk.size(p, D.rules), day = istParts().day, tr = D.trades.filter(t => t.day === day);
+  const rk = Desk.risk(p, z, { now: deskNow(), price, rules: D.rules, symbol, openTrades: D.trades.filter(t => t.status === 'OPEN'), todayTrades: tr });
+  const id = require('crypto').randomBytes(6).toString('hex'); deskTickets.forEach((v, k) => { if (Date.now() - v.at > 3600000) deskTickets.delete(k); });
+  deskTickets.set(id, { at: Date.now(), symbol, plan: p, size: z, tm: b.tm || null, used: false, from: b.from || null });
+  res.json({ ok: true, symbol, price, plan: p, size: z, risk: rk, flatBy: D.rules.flatBy, ticket: { id, expiresInSec: 600 } });
+} catch (e) { res.status(500).json({ error: e.message }); } });
+app.post('/api/desk/timemachine', async (req, res) => { try {
+  const b = req.body || {}, symbol = deskSym(b.symbol), side = b.side === 'SELL' ? 'SELL' : 'BUY', stopPct = Number(b.stopPct), targetPct = Number(b.targetPct);
+  if (!symbol || !(stopPct > 0) || !(targetPct > 0)) return res.status(400).json({ error: 'stock, stop % and target % needed' });
+  const D = await deskLoad(), start = Desk.hm(b.entryTime || D.rules.entryFrom || '09:30'), flat = Desk.hm(D.rules.flatBy || '15:10'), ck = [symbol, side, stopPct, targetPct, start, flat, istDate(0)].join('|'), hit = deskTmCache.get(ck);
+  if (hit) return res.json({ ...hit, cached: true });
+  if (deskTmBusy) return res.status(429).json({ error: 'another Time Machine run is in progress: try again in a few seconds' });
+  deskTmBusy = true; try { const bars = await deskBars5m(symbol); await new Promise(r => setImmediate(r)); const out = Desk.timeMachine(bars, { side, stopPct, targetPct, startSlot: start, flatSlot: flat, sims: 10000, seed: 12345, costPct: Calls.costPct('intraday') });
+    const r = { symbol, ...out }; if (out.ok) { if (deskTmCache.size > 60) deskTmCache.clear(); deskTmCache.set(ck, r); } res.json(r); } finally { deskTmBusy = false; }
+} catch (e) { res.status(502).json({ error: 'Time Machine could not run: ' + e.message }); } });
+app.post('/api/desk/approve', async (req, res) => { try {
+  const D = await deskLoad(), b = req.body || {}, tk = deskTickets.get(String(b.ticket || '')), words = String(b.words || '').slice(0, 80);
+  if (!tk) return res.status(400).json({ error: 'that ticket has expired or does not exist: preview the trade again' });
+  if (tk.used) return res.status(400).json({ error: 'that ticket was already used (a yes works once)' });
+  if (Date.now() - tk.at > 600000) return res.status(400).json({ error: 'that yes is older than 10 minutes: preview the trade again' });
+  if (!/^\s*(yes|y|yes please|approve|approved)\s*[.!]?\s*$/i.test(words)) return res.status(400).json({ error: 'not approved: only a clear yes books the trade (you sent "' + words + '")' });
+  let price = 0; try { price = await deskPrice(tk.symbol); } catch (e) {}
+  const day = istParts().day, rk = Desk.risk(tk.plan, tk.size, { now: deskNow(), price, rules: D.rules, symbol: tk.symbol, openTrades: D.trades.filter(t => t.status === 'OPEN'), todayTrades: D.trades.filter(t => t.day === day) });
+  if (rk.verdict !== 'PASS') return res.status(409).json({ error: 'blocked by the risk check at the moment of approval', risk: rk });
+  tk.used = true; const t = { id: tk.symbol + '-' + Math.floor(Date.now() / 1000), symbol: tk.symbol, side: tk.plan.side, entry: tk.plan.entry, stop: tk.plan.stop, target: tk.plan.target, qty: tk.size.qty, t: Math.floor(Date.now() / 1000), day, status: 'OPEN', riskRs: tk.size.lossAtStop, gainRs: tk.size.gainAtTarget, breakeven: tk.size.breakeven, fillPrice: price, from: tk.from, tm: tk.tm, approval: { words, at: Math.floor(Date.now() / 1000), freshPrice: price } };
+  D.trades.push(t); D.approvals.push({ id: t.id, words, at: t.approval.at }); if (D.trades.length > 500) D.trades = D.trades.slice(-500); if (D.approvals.length > 500) D.approvals = D.approvals.slice(-500); await deskSave();
+  res.json({ ok: true, trade: t, confirmation: 'Paper trade booked: ' + t.side + ' ' + t.qty + ' x ' + t.symbol + ' at Rs ' + t.entry + ' (stop ' + t.stop + ', target ' + t.target + '). Nothing was sent to a broker.' });
+} catch (e) { res.status(500).json({ error: e.message }); } });
+app.post('/api/desk/close', async (req, res) => { try { const D = await deskLoad(), t = D.trades.find(x => x.id === String((req.body || {}).id) && x.status === 'OPEN'); if (!t) return res.status(404).json({ error: 'no open paper trade with that id' });
+  let price = 0; try { price = await deskPrice(t.symbol); } catch (e) {} if (!(price > 0)) return res.status(502).json({ error: 'no live price to close at' });
+  const i = D.trades.indexOf(t); D.trades[i] = Desk.closeTrade(t, price, Math.floor(Date.now() / 1000), 'MANUAL'); await deskSave(); res.json({ ok: true, trade: D.trades[i] }); } catch (e) { res.status(500).json({ error: e.message }); } });
+if (process.env.CALLS_TEST_HOOKS) { global.__deskHooks = { deskLoad, deskView, setMem: m => { deskMem = m; } }; }
 
 // ---- Trigger watch (Chart patterns "decision zone"): wait for a 15-minute close beyond a pattern's trigger level, then add
 // the item to the Calls Monitor at that price. Cancelled if price closes beyond the invalidation level first, or on expiry.

@@ -116,6 +116,18 @@ async function waitUp(base) { for (let i = 0; i < 40; i++) { try { const r = awa
   ok(await waitUp(b1), 'server starts');
   ok((await (await fetch(b1 + '/healthz')).text()) === 'ok', '/healthz answers ok');
   { const r = await (await fetch(b1 + '/api/calls/backtest')).json(); ok(r && typeof r.state === 'string', '/api/calls/backtest responds'); }
+  { // Trade Desk (paper): rules are validated and saved, nothing books without a ticket and a clear yes, nothing needs a live price to refuse
+    const post = (p, b) => fetch(b1 + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    const d0 = await (await fetch(b1 + '/api/desk')).json(); ok(d0 && d0.rules && d0.rules.saved === false && Array.isArray(d0.open), 'trade desk: starts with unsaved rules and no open trades');
+    ok((await post('/api/desk/preview', { symbol: 'TCS', side: 'BUY', stopPct: 1, targetPct: 2 })).status === 400, 'trade desk: a preview is refused until the rules are saved');
+    ok((await post('/api/desk/rules', { capital: 200000, maxLoss: 50000 })).status === 400, 'trade desk: a max loss over 10% of capital is refused');
+    ok((await post('/api/desk/rules', { flatBy: '15:40' })).status === 400, 'trade desk: a flat-by after the broker square-off is refused');
+    const sv = await (await post('/api/desk/rules', { capital: 200000, maxLoss: 1000, dailyLoss: 3000 })).json(); ok(sv.ok && sv.rules.saved === true, 'trade desk: valid rules are saved');
+    ok((await post('/api/desk/approve', { ticket: 'nope', words: 'yes' })).status === 400, 'trade desk: approving a ticket that does not exist is refused');
+    ok((await post('/api/desk/approve', { ticket: 'nope', words: 'no' })).status === 400, 'trade desk: a no is refused');
+    ok((await post('/api/desk/close', { id: 'nothing' })).status === 404, 'trade desk: closing a trade that does not exist is refused');
+    ok((await post('/api/desk/timemachine', { symbol: 'TCS' })).status === 400, 'trade desk: the Time Machine needs a stop and a target');
+  }
   { const r = await (await fetch(b1 + '/api/calls/backtest-call?symbol=WIPRO&side=SELL&mode=swing')).json(); ok(r && (r.error || r.symbol), '/api/calls/backtest-call responds'); }
   { const r = await fetch(b1 + '/api/calls/monitor/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'pattern', symbol: 'TCS', side: 'BUY', mode: 'swing' }) }); ok(r.status === 503 || r.status === 200 || r.status === 502, '/api/calls/monitor/add responds (' + r.status + ')'); }
   { const post = b => fetch(b1 + '/api/prefs/ticker', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); const g0 = await (await fetch(b1 + '/api/prefs/ticker')).json();

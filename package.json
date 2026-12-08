@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/smoke.js"
+    "test": "node scripts/smoke.js && node scripts/desk-test.js && node scripts/desk-server-test.js"
   },
   "dependencies": {
     "compression": "^1.8.2",

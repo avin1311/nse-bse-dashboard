@@ -2400,9 +2400,10 @@ async function dkSaveRules(){
 }
 function dkInputs(){ return {symbol:dkEl('dkSym').value.trim().toUpperCase(),side:dkEl('dkSide').value,entry:dkEl('dkEntry').value,stopPct:dkEl('dkStop').value,targetPct:dkEl('dkTgt').value}; }
 async function dkRunTm(){
-  const i=dkInputs(); if(!i.symbol){ dkEl('dkSym').focus(); return; }
+  const i=dkInputs(); if(!i.symbol){ dkEl('dkSym').focus(); const m=dkEl('dkTmSec'); m.style.display='block'; dkEl('dkTmBody').innerHTML='<div class="metric-sub st-warn">Type or pick a stock first (for example RELIANCE), then press Run Time Machine.</div>'; return; }
   const sec=dkEl('dkTmSec'), body=dkEl('dkTmBody'), btn=dkEl('dkTm'); sec.style.display='block'; body.innerHTML='<div class="metric-sub">Replaying '+esc0(i.symbol)+' on its last 60 sessions of 5-minute candles… (10 to 40 seconds)</div>'; btn.disabled=true;
-  const r=await dkPost('/api/desk/timemachine',{symbol:i.symbol,side:i.side,stopPct:i.stopPct,targetPct:i.targetPct}); btn.disabled=false; const j=r.j;
+  const t0=Date.now(), tick=setInterval(()=>{ const sec=Math.round((Date.now()-t0)/1000); body.innerHTML='<div class="metric-sub">Replaying '+esc0(i.symbol)+' on its last 60 sessions of 5-minute candles… '+sec+' s so far. It uses your Upstox login and normally takes 10 to 40 seconds; the first run after a deploy can take a minute or two. Please wait, nothing is wrong.</div>'; },1000);
+  let r; try{ r=await dkPost('/api/desk/timemachine',{symbol:i.symbol,side:i.side,stopPct:i.stopPct,targetPct:i.targetPct}); } finally { clearInterval(tick); btn.disabled=false; } const j=r.j;
   if(!j.ok){ body.innerHTML='<div class="metric-sub st-bad">'+esc0(j.error||'Time Machine failed')+'</div>'; return; }
   DESK.tm={sim:j.sim,history:j.history,period:j.period}; const s=j.sim,h=j.history;
   dkEl('dkTmSub').textContent=j.sessionsAvailable+' sessions of 5-minute candles, '+j.period.from+' to '+j.period.to+(j.cached?' (cached today)':'');
